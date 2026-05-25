@@ -3,10 +3,12 @@
 <head>
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <style>
-    body {margin:0;padding:0; width:100vh; height:200vh; font-family:monospace; font-size:1rem;}
+    body {margin:0;padding:0; width:100vh; height:200vh; font-family:monospace; font-size:0.75rem;}
     canvas {position:fixed;left:0;top:0;margin:0;padding:0;background:black;cursor:crosshair;}
-    label {display:inline-block;width:20%;height:1rem;}
-    input {display:inline-block;width:75%;height:1rem;vertical-align: middle;}
+    label {display:inline-block;width:20%;height:0.75rem;}
+    label.forCB {display:inline-block;width:auto;height:0.75rem;}
+    input[type="range"]   {display:inline-block;width:75%;height:0.75rem;vertical-align: middle;}
+    input[type="checkbox"] {display:inline-block;width:auto;height:0.75rem;vertical-align: middle;padding:0;margin:0;}
     #controls {position:fixed;left:0;top:0;color:white;width:100vh;height:auto;z-index:1;padding:8px;background-color:#0009;}
     #statusDiv {position:fixed;left:0;bottom:0;color:white;width:100vh;height:auto;z-index:1;padding:8px;background-color:#0009;white-space:pre;}
   </style>
@@ -26,6 +28,10 @@
     <button id="button3">Rings</button>
     <button id="button4">Moats</button>
     <button id="button5">Notched rings</button>
+    <label class="forCB" for="cbWF">Wavefunction</label>
+    <input type="checkbox" id="cbWF" name="cbWF" checked />
+    <label class="forCB" for="cbVort">Vorticity</label>
+    <input type="checkbox" id="cbVort" name="cbVort" checked />
     </div>
   </div>
   <div id="statusDiv">Status bar</div>
@@ -87,8 +93,11 @@
     const Ax=new Float32Array(I),Ay=new Float32Array(I)
     const u=new Float32Array(I),v=new Float32Array(I)
     const p=new Float32Array(I),q=new Float32Array(I)
-    
-    //================ FUNCTDIONS
+    //-------- OPTIONAL ARRAYS (e.g., VORTICITY, ENERGY, B FIELD)
+    const theta=new Float32Array(I),Omega=new Float32Array(I)
+    const Kx=new Float32Array(I),Ky=new Float32Array(I) // currents or dummies
+
+    //================ FUNCTIONS
     function addRectangle(xUnit, y0, x1, y1, xi0_, lam0_, Tc_) {
       for (let x=0; x<X; ++x) for (let y=0; y<Y; ++y) {const i=x+X*y
         if (xUnit<x && x<x1 && y0<y && y<y1) {xi0[i]=xi0_; lam0[i]=lam0_; Tc[i]=Tc_;}
@@ -199,23 +208,82 @@
       }
       tPresent += tStep
     }
+
+    const rem=(x)=>(x - Math.round(x))
+    function findVorticity() {
+      // Compute phases (theta), quasi-currents (Kx and Ky), and vorticity (Omega)
+      for (let x=0; x<X; ++x) for (let y=0; y<Y; ++y) {const i=x+X*y
+        theta[i] = Math.atan2(v[i], u[i])
+      }
+      const ootwopi = 1/(2*3.14159265358979)
+      for (let x=0; x<X; ++x) for (let y=0; y<Y; ++y) {
+        if (x<X-1) Kx[x+X*y] = rem(ootwopi*(theta[(x+1)+X*y] - theta[x+X*y] - Ax[x+X*y]))
+        if (y<Y-1) Ky[x+X*y] = rem(ootwopi*(theta[x+X*(y+1)] - theta[x+X*y] - Ay[x+X*y]))
+      }
+      const mixingFactor = 0.5
+      for (let x=0; x<X-1; ++x) for (let y=0; y<Y-1; ++y) {const i=x+X*y
+        const xp = (x+1)%X
+        const yp = (y+1)%Y
+        const OmegaVal = Math.round(Kx[x+X*y] - Kx[x+X*yp] - Ky[x+X*y] + Ky[xp+X*y])
+        // USE MIXING FACTOR TO GET TRAILS
+        Omega[i] = (1-mixingFactor)*Omega[i] + mixingFactor * OmegaVal
+      }
+    }
+
     function hsv2rgb(h,s,v) { //h in [0,2*pi] and s,v in [0,1]; r,g,b in [0,255]
       const f= (n,k=(n+h*3/Math.PI)%6) => Math.floor(255*(v - v*s*Math.max( Math.min(k,4-k,1), 0)))
       return [f(5),f(3),f(1)]
     }
+    function drawVortex(x,y) {
+      ctx.beginPath()
+      ctx.moveTo(x+.5,y+.5); ctx.lineTo(x+1.5,y+1.5)
+      ctx.moveTo(x+1.5,y+.5); ctx.lineTo(x+.5,y+1.5)
+      ctx.stroke()
+    }
+    function drawAntiVortex(x,y) {
+      ctx.beginPath()
+      ctx.ellipse(x+1,y+1, .5,.5, 0, 0,2*Math.PI)
+      ctx.stroke()
+    }
     function animate(timeCurrent) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
       for (let i=0; i<frameSkip; ++i) evolve()
       const pixScale = Math.min(Math.floor(canvas.width/X),Math.floor(canvas.height/Y))
       ctx.setTransform(pixScale, 0, 0, -pixScale, 0, canvas.height)
       const magTypical = 0.05 
       //======== Wave function amplitude & phase heatmap
-      for (let x=0; x<X; ++x) for (let y=0; y<Y; ++y) {const i=x+X*y
-        const arg=Math.atan2(v[i],u[i])
-        const mag=(u[i]**2+v[i]**2) / magTypical
-        const [r,g,b] = hsv2rgb(arg, 1, mag/(1+mag))
-        ctx.fillStyle= `rgb(${r}, ${g}, ${b})`
-        ctx.fillRect(x,y,1,1)
+      if (cbWF.checked) { // if Wavefunction checkbox is checked, draw
+        for (let x=0; x<X; ++x) for (let y=0; y<Y; ++y) {const i=x+X*y
+          const arg=Math.atan2(v[i],u[i])
+          const mag=(u[i]**2+v[i]**2) / magTypical
+          const [r,g,b] = hsv2rgb(arg, 1, mag/(1+mag))
+          ctx.fillStyle= `rgb(${r}, ${g}, ${b})`
+          ctx.fillRect(x,y,1,1)
+        }
       }
+      //======== Vorticity
+      if (cbVort.checked) {
+        findVorticity()
+        ctx.lineWidth=.4; ctx.strokeStyle='#FFFFFF'
+        for (let x=1; x<X-1; ++x) for (let y=1; y<Y-1; ++y) {const i=x+X*y
+          if (wx[i]==0||wy[i]==0) {
+            ctx.globalAlpha = 1.
+            ctx.fillStyle='#666666'  // gray moat
+            ctx.fillRect(x,y,1,1)
+            continue   // do not draw vortex inside an insulator
+          }
+
+          ctx.globalAlpha = Math.min(1, Math.abs(2.12*Omega[i]))
+          if (Omega[i] > 0)      drawVortex(x,y)
+          else if (Omega[i] < 0) drawAntiVortex(x,y)
+          
+          // ctx.globalAlpha = Math.abs(10*Omega[i])
+          // ctx.fillStyle = Omega[i]>0 ? '#FFFF99': '#99FFFF'
+          // ctx.fillRect(x,y,1,1)
+        }
+        ctx.globalAlpha = 1.
+      }
+
       //======== Scale bar
       const scaleBarLen=50*nm,scaleBarText='50 nm'
       const X1=X-8-scaleBarLen/a, X2=X-8, Y1=Y-8, Y2=Y-8
@@ -247,8 +315,8 @@
     
 
     button1.addEventListener('click', (e)=>{
-      addRectangle(-1, -1, X, Y,             4*nm, 400*nm, -14*Kelvin)  // insulating substrate by default!  
-      addRectangle(0, 0,   X-1, Y-1,         4*nm, 400*nm, +14*Kelvin)  // NbTiN everywhere        
+      // addRectangle(-1, -1, X, Y,       4*nm, 400*nm, -14*Kelvin)  // insulating substrate by default!  
+      addRectangle(-1, -1,  X, Y,       4*nm, 400*nm, +14*Kelvin)  // NbTiN everywhere
       setB(); setT(); initWF(); setMisc(); resize();}
     ) 
     button2.addEventListener('click', (e)=>{
@@ -274,7 +342,7 @@
     ) 
     button4.addEventListener('click', (e)=>{
       addRectangle(-1, -1, X, Y,             4*nm, 400*nm, -14*Kelvin)  // insulating substrate by default!  
-      addRectangle(0, 0,   X-1, Y-1,         4*nm, 400*nm, +14*Kelvin)  // NbTiN everywhere
+      addRectangle(0, 0,   X, Y,         4*nm, 400*nm, +14*Kelvin)  // NbTiN everywhere
       const moatSpacing=.25*X     // center-to-center spacing
       const a=.08*X               // moat side
       for (let i=-2; i<=2; i+=2) {
