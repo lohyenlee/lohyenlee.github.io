@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@700&display=swap" rel="stylesheet">
+  <title>Rubik's Cube Simulator by Yen Lee Loh </title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+  <style>
+    html,body {background-color:#000;padding:0;margin:0;width:100vh;height:200vh;}
+    h1 {font-size: 16vmin;line-height: 16vmin;padding: 0px;margin: 3vmin;color:red;}
+    h2 {font-size: 10vmin;padding: 0px;margin: 0vmin;}
+    h3 {font-size: 6vmin;padding: 0px;margin: 0vmin;}
+    h4 {font-size: 3vmin;padding: 0px;margin: 0vmin;}
+    p  {font-size: 4vmin;text-align: center;width: 100%;}
+    #viewport1 {display:none;position:fixed;left:0;top:0%;width:100%;height:100%; z-index:2; border:white 5px outset;}
+    #viewport2 {display:none;position:fixed;right:0;top:0;width:100%;height:100%; z-index:1; border:black 5px bevel;}
+    #splash {
+      position:fixed;left:0;bottom:0;
+      width:100%;height:100%; text-align:center;color:white; border:1px solid black;
+      font-family:'Titillium Web',sans-serif;text-shadow: -1px 0 black, 0 1px black, 1px 0 black, 0 -1px black, 3px 3px 4px #999;
+    }
+    #msg1 {z-index:100;position:fixed;left:50%;top:2vmin;width:50%;text-align:center;color:white;display:none;font-family:'Titillium Web',sans-serif;font-size:6vmin;}
+    #msg2 {z-index:100;position:fixed;left:2%;top:55%;width:35%;text-align:left;color:white;display:block;font-family:'Titillium Web',sans-serif;font-size:2vmin;}
+    .button1 {z-index:100;font-family:'Titillium Web',sans-serif;font-size:4vmin;width:21%;text-align:center;margin:0;padding:0;border-radius:8px;background:#CCC;color:black;}
+  </style>
+</head>
+<body class="body">
+  <div id="splash">
+    <h1>Rubik's Cube Simulator </span></h1><h3> by </h3><h2> Yen Lee Loh</h2><br><p> Click, touch, or press a key to start!</p>
+  </div>
+  <div id="viewport1"></div>
+  <div id="viewport2"></div>
+  <div id="msg1">Loading ...</div>
+  <div id="msg2">
+  </div>
+  <div id="controls" style="z-index: 100; display: none;font-size: 24px; font-family: 'serif'; position: absolute; bottom: 8px; width: 100%; text-align: center;">
+  <button id="resetButton" class="button1">Reset</button>
+  </div>
+  <script type="module">
+    // import {loadString,Sound,Animation,isKeyDown,Filmstrip} from "./utils.js";
+    //=================================================
+    // GAMEPLAY VARIABLES AND FUNCTIONS
+    //=================================================
+    let t=0
+    
+    //==========================================
+    // COMMON GRAPHICS FUNCTIONS
+    //==========================================
+    // import * as THREE from 'https://cdn.skypack.dev/three@0.129.0';
+    import * as THREE from './three.module.js'
+    const clock = new THREE.Clock()
+    const materialBlack = new THREE.MeshPhongMaterial({color:0x000000})
+    const rubikColors = [0xCC0000, 0xFF9900, 0x009900, 0x0000FF, 0xFFFF00, 0xFFFFFF]
+    const materials = new Array(rubikColors.length)
+    function newSquare(side) {const s=new THREE.Shape(),a=side/2;s.moveTo(-a,-a);s.lineTo(+a,-a);s.lineTo(+a,+a);s.lineTo(-a,+a);return new THREE.ShapeGeometry(s)}
+    const raycaster = new THREE.Raycaster()
+    const anchor = new THREE.Vector2()
+    const anchor2 = new THREE.Vector2()
+    
+    //=================================================
+    // CUBIE GRAPHICS FUNCTIONS
+    //=================================================
+    const nCubies=27
+    const cubies=new Array(nCubies)
+
+    const renderer1=new THREE.WebGLRenderer({antialias: true})
+    const camera1=new THREE.PerspectiveCamera(30, 1, 1, 1000)
+    const scene1=new THREE.Scene(); scene1.background = new THREE.Color(0x666666)
+    renderer1.setPixelRatio(window.devicePixelRatio)
+    const selectables1=[]  // mouse, raycaster, and selectables pertain to mouse/touch selections
+    let selected1,selPos1=new THREE.Vector3()   // this also pertains to selections
+        
+  
+    //=================================================
+    // CAMERA STUFF AND RENDER STUFF
+    //=================================================
+    function resetCamera() {
+      camera1.aspect = viewport1.clientWidth/viewport1.clientHeight
+      camera1.position.set(6,-14,10);camera1.up.set(0,0,1);camera1.lookAt(0,0,0)
+      camera1.updateProjectionMatrix()
+    }
+    function resize() {
+      resetCamera()
+      // console.log(viewport1.width)
+      renderer1.setSize(viewport1.clientWidth, viewport1.clientHeight)
+    }
+    function render() {
+      renderer1.render(scene1, camera1)
+      // renderer2.render(scene2, camera2)
+    }
+    function animate() {
+      render()
+      requestAnimationFrame(animate)
+    }
+
+    //==========================================
+    // LAUNCH GAME
+    //==========================================
+    function launchGame() {
+      //-------- DISCONNECT SPLASH SCREEN EVENT HANDLERS
+      console.log ('launchGame()')
+      splash.style.display = 'none'
+      splash.removeEventListener('click', launchGame)
+      document.body.removeEventListener('keydown', launchGame, false)
+      //-------- INSTALL RENDERERS INTO THE DOM
+      viewport1.appendChild(renderer1.domElement)
+      //-------- ADD LIGHTS
+      scene1.add(new THREE.AmbientLight(0x666666))
+      const spotLight = new THREE.SpotLight( 0xFFFFFF );
+      spotLight.position.set( 100, -1000, 100 );
+      scene1.add(spotLight)
+      
+
+      //-------- ADD 27 CUBIES      
+      const a=3,b=3
+      const sq=new THREE.Shape()
+      sq.moveTo(-a,-a); sq.lineTo(+a,-a); sq.lineTo(+a,+a); sq.lineTo(-a,+a)
+      const geomSq=new THREE.ShapeGeometry(sq)
+      const face=new Array(6)
+      for (let i=0; i<6; ++i) face[i]=new THREE.Mesh(geomSq, new THREE.MeshPhongMaterial())
+      for (let i=0; i<6; ++i) face[i].material.color.set(rubikColors[i])
+      face[0].position.set(+b,0,0); face[0].rotation.y = +Math.PI/2
+      face[1].position.set(-b,0,0); face[1].rotation.y = -Math.PI/2
+      face[2].position.set(0,+b,0); face[2].rotation.x = -Math.PI/2
+      face[3].position.set(0,-b,0); face[3].rotation.x = +Math.PI/2
+      face[4].position.set(0,0,+b)
+      face[5].position.set(0,0,-b); face[5].rotation.x = +Math.PI
+      const cubie=new THREE.Group()
+      for (let f of face) cubie.add(f)
+      
+      scene1.add(cubie)
+      selectables1.push(cubie)
+      const [x1,y1,z1] = [1,0,0]
+      const [x2,y2,z2] = [7,0,0]
+      // class CustomSinCurve extends THREE.Curve {
+      //   getPoint( t, optionalTarget = new THREE.Vector3() ) {
+      //     return optionalTarget.set(x1+(x2-x1)*t,y1+(y2-y1)*t,z1+(z2-z1)*t )
+      //   }
+      // }
+      // const path = new CustomSinCurve();
+      // const geometry = new THREE.TubeGeometry( path, 20, 0.5, 12, true );
+      // const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
+      // const mesh = new THREE.Mesh( geometry, material );
+      // scene1.add( mesh );
+        
+    
+      //-------- CONNECT EVENT HANDLERS AND BEGIN ANIMATION LOOP
+      viewport1.style.display = 'block'
+      window.addEventListener('resize', resize)
+      // viewport1.addEventListener('mousedown', mouseDown, false)
+      // viewport1.addEventListener('mousemove', mouseMove, false)
+      // viewport1.addEventListener('mouseup', mouseUp, false)
+      viewport1.addEventListener('touchstart', touchStart1, true)
+      viewport1.addEventListener('touchmove', touchMove1, true)
+      viewport1.addEventListener('touchend', touchEnd1, true)
+      msg1.style.display = 'block'
+      resize(); render(); requestAnimationFrame(animate)
+    }
+
+   
+    //===============================================
+    // MOUSE/TOUCH CONTROLS
+    //===============================================
+    // function mouseDown(e) {
+    //   e.preventDefault()
+    //   // if (isDragging == true) return;// need to somehow catch thi.. before .. or just do it on mousedown
+    //   anchor.x = (e.offsetX/viewport1.clientWidth)*2-1  //clientX is bad
+    //   anchor.y = -(e.offsetY/viewport1.clientHeight)*2+1 //offsetX is exptal
+    
+    function touchStart1(e) {
+      if (e.touches.length==1) {
+        e.preventDefault(); e.stopPropagation();
+        anchor.x =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
+        anchor.y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1
+        raycaster.setFromCamera(anchor, camera1)
+        const intersections = raycaster.intersectObjects(selectables1, true)
+        if (intersections.length > 0) {
+          const geometry = new THREE.SphereGeometry(0.3, 24,12)
+          const material = new THREE.MeshPhongMaterial({color:0xCCCCCC})
+          const sphere = new THREE.Mesh(geometry, material)
+          sphere.position.copy(intersections[0].point)
+          scene1.add(sphere)
+        }
+      }
+      else if (e.touches.length==2) {
+        e.preventDefault(); e.stopPropagation();
+        anchor.x =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
+        anchor.y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1
+        anchor2.x =  (e.touches[1].clientX/viewport1.clientWidth)*2-1
+        anchor2.y = -(e.touches[1].clientY/viewport1.clientHeight)*2+1
+        raycaster.setFromCamera(anchor, camera1)
+        const intersections1 = raycaster.intersectObjects(selectables1, true)
+        raycaster.setFromCamera(anchor2, camera1)
+        const intersections2 = raycaster.intersectObjects(selectables1, true)
+        if (intersections1.length > 0 && intersections2.length>0) {
+          const p1 = intersections1[0].point
+          const p2 = intersections2[0].point
+          const [x1,y1,z1] = [p1.x, p1.y, p1.z]
+          const [x2,y2,z2] = [p2.x, p2.y, p2.z]
+          class CustomSinCurve extends THREE.Curve {
+            getPoint( t, optionalTarget = new THREE.Vector3() ) {
+              return optionalTarget.set(x1+(x2-x1)*t,y1+(y2-y1)*t,z1+(z2-z1)*t )
+            }
+          }
+          const path = new CustomSinCurve();
+          const geometry = new THREE.TubeGeometry( path, 20, 0.2, 12, true );
+          const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
+          const mesh = new THREE.Mesh( geometry, material );
+          scene1.add( mesh );
+          
+{
+          const geometry = new THREE.SphereGeometry(0.3, 24,12)
+          const material = new THREE.MeshPhongMaterial({color:0xCCCCCC})
+          const sphere = new THREE.Mesh(geometry, material)
+          sphere.position.copy(intersections1[0].point)
+          // scene1.add(sphere)
+
+          const sphere2 = new THREE.Mesh(geometry, material)
+          sphere2.position.copy(intersections2[0].point)
+          scene1.add(sphere2)
+          
+}
+            // selected1=intersections1[0].object
+          // selected1.material.emissive.set(0xFFFFFF)
+          // selected1.getWorldPosition(selPos1)
+        }
+      }
+    }
+    function touchMove1(e) {
+      if (e.touches.length==1) {
+        e.preventDefault(); e.stopPropagation();
+        const X =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
+        const Y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1 
+        const xd = X - anchor.x
+        const yd = Y - anchor.y
+        const vert=(Math.abs(yd) > Math.abs(xd)), horz=!vert
+        // if      (selPos1.y > .5 && horz)                   { if (xd>0) turn(5); else if (xd<0) turn(4)}   // back face
+      }
+      else if (e.touches.length==2) {
+        e.preventDefault(); e.stopPropagation();
+        const X0 =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
+        const Y0 = -(e.touches[0].clientY/viewport1.clientHeight)*2+1 
+        const X1 =  (e.touches[1].clientX/viewport1.clientWidth)*2-1
+        const Y1 = -(e.touches[1].clientY/viewport1.clientHeight)*2+1 
+        const xd0 = X0 - anchor.x
+        const yd0 = Y0 - anchor.y
+        const xd1 = X1 - anchor2.x
+        const yd1 = Y1 - anchor2.y
+        const xa=X1-X0, ya=Y1-Y0, xb=xd1-xd0, yb=yd1-yd0
+        const adotb = xa*xb + ya*yb
+        const acrsb = xa*yb - ya*xb
+        if (Math.abs(acrsb) > Math.abs(adotb)) { if (acrsb>0) turn(7); else turn(6) } //rotational gesture
+      }
+    }
+    function touchEnd1(e) { if(selected1) {selected1.material.emissive.set(0); selected1=null} }
+    
+    //===============================================
+    // MAIN MODULE CODE
+    //===============================================
+    splash.addEventListener('click', launchGame)
+    document.body.addEventListener('keydown', launchGame, false)
+  </script>
+</body>
+</html>

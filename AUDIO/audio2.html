@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <style>
+    html,body {background: gray; margin:0;padding:0; width:100%; height: 100%; overflow: hidden; }
+    .row {margin:12px;}
+    .label {
+      font-family: sans-serif; font-weight: bold;
+      font-size: 5vh; width:8lvw; height:4lvw; display:inline-block;
+      text-align:center; vertical-align:baseline;
+    }
+    button {
+      font-size: 6vh; width:6.5lvw; height:100%; 
+      font-weight: bold;
+      border: none;
+      border-radius: 6px;
+      margin: 2px;
+      /* border:2px solid saddlebrown;  */
+      line-height: 0.5;
+      box-shadow: 0 8px 0 #333333;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      color:#666666;
+
+      -webkit-touch-callout: none; /* Disables the iOS Safari callout menu on long press */
+      -webkit-user-select: none;   /* Required for Safari / iOS text selection */
+      -webkit-user-drag: none;
+      user-select: none;           /* Standard syntax for Chrome, Firefox, Edge */    
+      touch-action: manipulation; 
+    }
+    button:active {
+      background-color: #1e40af;
+      transform: translateY(8px);
+    }
+    #splashScreen {
+      position:fixed;left:0;bottom:0;width:100%;height:100%; 
+      display:grid; place-items:center;text-align:center; vertical-align:center; font-size:5rem;
+      background:linear-gradient(130deg, #262626, #ff7e00, #fff200);      
+    }
+  </style>
+</head>
+<body>
+  <div class="row" id="plus14"  style="height:6lvw;"><div class="label">+14&cent;</div> </div> 
+  <div class="row" id="plus2"   style="height:6lvw;"><div class="label">+2&cent; </div></div> 
+  <div class="row" id="plus0"   style="height:14lvw;"><div class="label">ET </div></div> 
+  <div class="row" id="minus2"  style="height:6lvw;"><div class="label">-2&centerdot;; </div></div> 
+  <div class="row" id="minus14" style="height:6lvw;"><div class="label">-14&cent; </div></div> 
+
+  <div id="splashScreen"> Click me </div> 
+
+  <script type="module">
+    //================ ASDF
+    const sampleRate=44100        
+    const buffers=[]
+    const sources=[]
+    const gains=[]
+    var audioContext,gainNode
+    
+    function initAudio() {
+      audioContext = new AudioContext({sampleRate})
+      // gainNode = audioContext.createGain()
+      //   // gainNode.gain.setTargetAtTime(1.0, audioCtx.currentTime + 1, 0.5);
+      // // gainNode.gain.exponentialRampToValueAtTime(1.0, now + rampDuration);
+      // gainNode.gain.value = 1.0 // Set volume (0 is mute, 1 is 100%, >1 amplifies)      
+      // gainNode.connect(audioContext.destination)
+    }    
+    function playBuffer(n) {      
+      let source = audioContext.createBufferSource()
+      sources[n] = source
+      
+      gains[n].gain.value = 0.
+      gains[n].gain.setTargetAtTime(0.1, audioContext.currentTime, 0.01);
+      gains[n].connect(audioContext.destination)
+      source.connect(gains[n])
+
+      source.buffer = buffers[n]
+      source.start()
+      console.log('playing')
+    }
+    function stopBuffer(n) {
+      gains[n].gain.cancelAndHoldAtTime(audioContext.currentTime)
+      gains[n].gain.setTargetAtTime(0., audioContext.currentTime, 0.01)
+      sources[n].stop(audioContext.currentTime + 0.1)
+    }
+
+    //================ CODE STARTS HERE    
+    initAudio()
+    
+    function addBreak() {
+      document.body.appendChild(document.createElement("br"))    
+    }
+    function newButton(label, f, color) {   // index, cents, frequency
+      let n = buffers.length                    // this will be the index of the new buffer and source
+      //======== Create buffers[n]
+      const twopiftau = 2*Math.PI*f/sampleRate  // coefficient
+      const sampleDuration = 10                 // duration in seconds?
+      const samples = sampleRate*sampleDuration // total number of samples
+      const a = new Float32Array(samples)       // waveform
+      for (let i=0; i<samples; ++i) a[i]=Math.sin(twopiftau*i)
+      // for (let i=0; i<1000; ++i) a[i]*=Math.exp(-40*(1-i/1000.))
+      const audioBuffer = audioContext.createBuffer(1, samples, sampleRate) 
+      audioBuffer.copyToChannel(a, 0)
+      buffers.push(audioBuffer)
+      //======== Create gains[n]
+      gainNode = audioContext.createGain()
+      gainNode.connect(audioContext.destination)      
+      gains.push(gainNode)
+      //======== Create sources[n]
+      sources.push(null)
+      //======== Create the button (key)
+      const button = document.createElement("button")
+      button.innerHTML = label
+      // button.id = "button" + c
+      button.type = "button"
+      // if ([1,3,6,8,10].includes(Math.round(c/100))) 
+      // button.style.background = 'black'; else button.style.background = 'white'
+      button.style.background = color ? 'white' : 'black'
+      button.addEventListener("touchstart",(e)=>{e.preventDefault();playBuffer(n)})
+      button.addEventListener("touchend",  (e)=>{e.preventDefault();stopBuffer(n)})
+      button.addEventListener("mousedown", (e)=>{e.preventDefault();playBuffer(n)})
+      button.addEventListener("mouseup",   (e)=>{e.preventDefault();stopBuffer(n)})
+      return button
+    }
+
+
+    let noteNames = ["C","C&sharp;","D","D&sharp;","E","F","F&sharp;","G","G&sharp;","A","A&sharp;","B","C"]
+    let noteColors = [1,0,1,0,1,1,0,1,0,1,0,1]
+    let middleC = 440*2**(-9/12)
+    let detuning = 400 - 386.3137138648 
+   
+    for (let s=0; s<=12; s+=1)
+      plus14.appendChild(newButton(
+        "<span style='font-size: 1.5vw'>+14&cent;</span>", 
+        middleC * 2**((100*s+detuning)/1200),
+        noteColors[s]
+      ))
+    for (let s=0; s<=12; s+=1) 
+      plus2.appendChild(newButton(
+        "<span style='font-size: 1.5vw'>+2&cent;</span>", 
+        middleC * 2**((100*s+2)/1200),
+        noteColors[s]
+      ))
+    for (let s=0; s<=12; s+=1) 
+      plus0.appendChild(newButton(
+        noteNames[s], 
+        middleC * 2**((100*s)/1200),
+        noteColors[s]
+      ))
+    for (let s=0; s<=12; s+=1)
+      minus14.appendChild(newButton(
+        "<span style='font-size: 1.5vw'>-14&cent;</span>", 
+        middleC * 2**((100*s-detuning)/1200),
+        noteColors[s]
+      ))
+    splashScreen.addEventListener('click', ()=>{splashScreen.style.display = 'none'} )
+    document.body.addEventListener('contextmenu', (e)=>e.preventDefault())
+
+  </script>
+</body>
+</html>

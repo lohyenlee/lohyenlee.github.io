@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <style>
+    /* body {margin:0;padding:0; width:100vh; height:200vh;} */
+    /* canvas {position:fixed;left:0;top:0;margin:0;padding:0;background:black;} */
+    /* .label {display:inline-block;width:8rem;height:10px;font-family:monospace;font-size:16px;} */
+    /* input {display:inline-block;width:80vh;height:10px;} */
+    /* #controls {position:fixed;left:0;top:0;color:white;width:100vh;height:30vh;z-index:1;padding:16px;} */
+    button {font-size: 4vh; width:10vh; height:10vh;}
+    #splashScreen {
+      position:fixed;left:0;bottom:0;
+      width: 100%; height:100%; text-align: center; color:white;
+      border:1px solid black;
+      background: linear-gradient(130deg, #262626, #ff7e00, #fff200);
+      
+    }
+  </style>
+</head>
+<body>
+  <div id="splashScreen">
+    <div style="text-align: center; vertical-align:center; margin:1rem 0rem; font-size:5rem;"> Click </div>
+  </div>
+
+  <script type="module">
+    //================ ASDF
+    const sampleRate=44100, sampleDuration=5, samples=sampleDuration*sampleRate
+
+    var audioContext,gainNode
+    var source
+    function startAudio() {
+      audioContext = new AudioContext({sampleRate})
+      gainNode = audioContext.createGain()
+      gainNode.gain.value = 0.1 // Set volume (0 is mute, 1 is 100%, >1 amplifies)      
+      gainNode.connect(audioContext.destination)
+
+      let freq = 440
+      const a = new Float32Array(samples)
+      for (let i=0; i<samples; ++i) a[i]=Math.sin(freq*2*Math.PI*i/sampleRate)
+      const audioBuffer = audioContext.createBuffer(1, samples, sampleRate) 
+      audioBuffer.copyToChannel(a, 0)
+
+      source = audioContext.createBufferSource()
+      
+      source.connect(gainNode)
+      gainNode.connect(audioContext.destination)
+      source.buffer = audioBuffer
+      source.start()
+      console.log('playing')
+    }
+    function stopAudio() {
+      source.stop() 
+    }
+
+    const button = document.createElement("button")
+    button.textContent = "Start"
+    button.type = "button"
+    button.addEventListener("touchstart",  ()=>{startAudio()})
+    button.addEventListener("touchend",  ()=>{stopAudio()})
+    document.body.appendChild(button)
+    
+    splashScreen.addEventListener('click', ()=>{splashScreen.style.display = 'none'} )
+    
+  </script>
+</body>
+</html>

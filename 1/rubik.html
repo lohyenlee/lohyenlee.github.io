@@ -39,8 +39,7 @@
     Swipe a column of cubies vertically to rotate a cube face. <br>
     This works on both 3D and 2D (unfolded) views.<br>
     <h4>2-finger gestures</h4>
-    Pinch and twist to rotate a face.<br>
-    This works on both 3D and 2D views (ONLY SOME FACES IMPLEMENTED).<br>
+    Pinch and twist to rotate a face of the 2D view (ONLY TOP AND BOTTOM IMPLEMENTED SO FAR).<br>
     <h4>Keyboard</h4>
     You may also use QWERTYASDFGH keys.<br>
   </div>
@@ -67,6 +66,7 @@
     const raycaster = new THREE.Raycaster()
     const anchor = new THREE.Vector2()
     const anchor2 = new THREE.Vector2()
+    const clamp = (num, min=-1, max=1) => Math.min(Math.max(num, min), max)
     
     //=================================================
     // CUBIE GRAPHICS FUNCTIONS
@@ -123,20 +123,7 @@
     // jni[n][i] is the index j that represents the image of tile i=0,1,2,..,53 under operation n=0,1,2,..,11
     const xi=[4,4,4,3,3,3,2,2,2,-4,-4,-4,-3,-3,-3,-2,-2,-2,-1,-1,-1,0,0,0,1,1,1,-1,-1,-1,0,0,0,1,1,1,-1,0,1,-1,0,1,-1,0,1,7,6,5,7,6,5,7,6,5]
     const yi=[-1,0,1,-1,0,1,-1,0,1,-1,0,1,-1,0,1,-1,0,1,4,3,2,4,3,2,4,3,2,-4,-3,-2,-4,-3,-2,-4,-3,-2,-1,-1,-1,0,0,0,1,1,1,-1,-1,-1,0,0,0,1,1,1]
-    const jni=[
-[6,3,0,7,4,1,8,5,2,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,47,50,53,27,28,29,30,31,32,38,41,44,36,37,26,39,40,25,42,43,24,45,46,35,48,49,34,51,52,33],
-[2,5,8,1,4,7,0,3,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,44,41,38,27,28,29,30,31,32,53,50,47,36,37,33,39,40,34,42,43,35,45,46,24,48,49,25,51,52,26],
-[0,1,2,3,4,5,6,7,8,11,14,17,10,13,16,9,12,15,42,39,36,21,22,23,24,25,26,51,48,45,30,31,32,33,34,35,27,37,38,28,40,41,29,43,44,18,46,47,19,49,50,20,52,53],
-[0,1,2,3,4,5,6,7,8,15,12,9,16,13,10,17,14,11,45,48,51,21,22,23,24,25,26,36,39,42,30,31,32,33,34,35,20,37,38,19,40,41,18,43,44,29,46,47,28,49,50,27,52,53],
-[0,1,44,3,4,43,6,7,42,9,10,53,12,13,52,15,16,51,24,21,18,25,22,19,26,23,20,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,11,14,17,45,46,47,48,49,50,2,5,8],
-[0,1,51,3,4,52,6,7,53,9,10,42,12,13,43,15,16,44,20,23,26,19,22,25,18,21,24,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,8,5,2,45,46,47,48,49,50,17,14,11],
-[45,1,2,46,4,5,47,7,8,36,10,11,37,13,14,38,16,17,18,19,20,21,22,23,24,25,26,29,32,35,28,31,34,27,30,33,6,3,0,39,40,41,42,43,44,15,12,9,48,49,50,51,52,53],
-[38,1,2,37,4,5,36,7,8,47,10,11,46,13,14,45,16,17,18,19,20,21,22,23,24,25,26,33,30,27,34,31,28,35,32,29,9,12,15,39,40,41,42,43,44,0,3,6,48,49,50,51,52,53],
-[0,1,2,3,4,5,29,32,35,9,10,11,12,13,14,20,23,26,18,19,8,21,22,7,24,25,6,27,28,17,30,31,16,33,34,15,42,39,36,43,40,37,44,41,38,45,46,47,48,49,50,51,52,53],
-[0,1,2,3,4,5,26,23,20,9,10,11,12,13,14,35,32,29,18,19,15,21,22,16,24,25,17,27,28,6,30,31,7,33,34,8,38,41,44,37,40,43,36,39,42,45,46,47,48,49,50,51,52,53],
-[24,21,18,3,4,5,6,7,8,33,30,27,12,13,14,15,16,17,9,19,20,10,22,23,11,25,26,0,28,29,1,31,32,2,34,35,36,37,38,39,40,41,42,43,44,47,50,53,46,49,52,45,48,51],
-[27,30,33,3,4,5,6,7,8,18,21,24,12,13,14,15,16,17,2,19,20,1,22,23,0,25,26,11,28,29,10,31,32,9,34,35,36,37,38,39,40,41,42,43,44,51,48,45,52,49,46,53,50,47]]
-
+    
     function newTile() {
       const meshBase=new THREE.Mesh(newSquare(1), materialBlack)
       const meshSticker=new THREE.Mesh(newSquare(0.85), new THREE.MeshPhongMaterial())
@@ -150,15 +137,14 @@
     //=================================================
     function resetCamera() {
       camera1.aspect = viewport1.clientWidth/viewport1.clientHeight
-      camera1.position.set(6,-14,10);camera1.up.set(0,0,1);camera1.lookAt(0,0,0)
+      camera1.position.set(13,4,2*11);camera1.up.set(0,0,1);camera1.lookAt(0,0,-.5)
       camera1.updateProjectionMatrix()
       camera2.aspect=viewport2.clientWidth/viewport2.clientHeight
-      camera2.position.set(-1,2,26)
+      camera2.position.set(13,4,26);camera2.up.set(0,0,1);camera2.lookAt(0,0,-.5)
       camera2.updateProjectionMatrix()
     }
     function resize() {
-      resetCamera()
-      // console.log(viewport1.width)
+      resetCamera()   // console.log(viewport1.width)
       renderer1.setSize(viewport1.clientWidth, viewport1.clientHeight)
       renderer2.setSize(viewport2.clientWidth, viewport2.clientHeight)
     }
@@ -172,7 +158,7 @@
       if (degToTurn!=0) {
         //------------ ROTATE THE ACTIVE FACE INCREMENTALLY
         const degsStep = 5 * Math.sign(degToTurn)
-        activeFace.rotateOnWorldAxis (activeAxis, degsStep*Math.PI/180)
+        activeLayer.rotateOnWorldAxis (activeAxis, degsStep*Math.PI/180)
         degToTurn -= degsStep
         //------------ REPOSITION EVERY TILE ALONG OLD-TO-NEW PATH
         const f = 1 - Math.abs(degToTurn)/90.0
@@ -184,19 +170,7 @@
       }
       //============ IF TURNING HAS COMPLETED
       if (degToTurn==0 && perm) {
-        //------------ REATTACH CUBIES TO SCENE AND DISPOSE OF ROTATING GROUP
-        // MAKE SHALLOW COPY OF CHILDREN-LIST BEFORE DETACHING! CANNOT JUST DO for (const child of activeFace.children)!          
-        for (const child of [...activeFace.children]) scene1.attach(child)
-        scene1.remove(activeFace)
-        activeFace=null          
-        //------------ RESTORE TILES TO ORIGINAL POSITIONS, BUT RECOLOR THEM ACCORDING TO PERMUTATION
-        for (let i=0; i<54; ++i) colorsNew[perm[i]] = colors[i] // apply permutation
-        for (let i=0; i<54; ++i) {
-          colors[i] = colorsNew[i] // update colors
-          tiles[i].children[1].material.color.setHex(rubikColors[colors[i]]) // update colors
-          tiles[i].position.set(xi[i],yi[i],0) // restore positions
-        }
-        perm = null
+        finalizeTurn()
       }
       render()
       requestAnimationFrame(animate)
@@ -222,16 +196,58 @@
         cubies[i]=newCubie()
         cubies[i].position.set(2*x-2., 2*y-2., 2*z-2.)
         scene1.add(cubies[i])
-        selectables1.push(cubies[i])
       }      
-      //-------- ADD 54 TILES
-      for (let i=0; i<54; ++i) {
-        tiles[i]=newTile()
-        tiles[i].position.set(xi[i], yi[i], 0)
-        tiles[i].children[1].material.color.setHex(rubikColors[colors[i]])
-        scene2.add(tiles[i])
-        selectables2.push(tiles[i])
+      
+
+      const invisibleCube = new THREE.Mesh(
+        new THREE.BoxGeometry(5.9, 5.9, 5.9),
+        new THREE.MeshBasicMaterial({transparent:true,opacity:0})) // tbd: make mateiral invisiable
+      scene1.add(invisibleCube)    // for selection purposes
+      selectables1.push(invisibleCube)
+        
+      
+      //-------- ADD 54 TILES AS CUBE FACES
+      const faces = new Array(6)  
+      for(let f=0; f<6; ++f) {
+        faces[f] = new THREE.Group()
+        for(let u=0; u<3; ++u) for(let v=0; v<3; ++v) { const i = f*9 + v*3 + u
+          const tile = newTile()
+          tile.children[1].material.color.setHex(rubikColors[f])
+          tile.position.set(u-1, v-1, 1.5)
+          faces[f].add(tile)
+          tiles[i] = tile
+        }
+        scene2.add(faces[f])       
       }
+      // ROTATE 3X3 TILE GROUPS 0, 1, 3, 4+5?
+      const q = Math.PI/2, w = 1/Math.sqrt(2)
+      var pivot = new THREE.Group()
+      scene2.add(pivot); pivot.position.set(0,0,0); pivot.rotation.set(0,0,0)
+      let face
+      face=faces[0]; pivot.quaternion.set(0,0,0,1); pivot.attach(face); pivot.quaternion.set(0,w,0,w); scene2.attach(face)
+      face=faces[1]; pivot.quaternion.set(0,0,0,1); pivot.attach(face); pivot.quaternion.set(0,-w,0,w); scene2.attach(face)
+      face=faces[2]; pivot.quaternion.set(0,0,0,1); pivot.attach(face); pivot.quaternion.set(-w,0,0,w); scene2.attach(face)
+      face=faces[3]; pivot.quaternion.set(0,0,0,1); pivot.attach(face); pivot.quaternion.set(w,0,0,w); scene2.attach(face)
+      face=faces[4]; pivot.quaternion.set(0,0,0,1); pivot.attach(face); pivot.quaternion.set(0,0,0,1); scene2.attach(face)
+      face=faces[5]; pivot.quaternion.set(0,0,0,1); pivot.attach(face); pivot.quaternion.set(0,1,0,0); scene2.attach(face)
+      
+      // scene2.remove(pivot)
+
+      // selectables2.push(face)
+      
+
+      // const axis=[[0,q,0],[0,q,q],[0,q,q+q],[0,q,0],[0,q,q],[0,q,q+q]] [f] // must be Euler angles
+      // const axis=[[0,0,0],[-q,0,0],[-q,-q,0],[-q,0,0],[-q,0,0],[-q,0,0],[-q,0,0]][f]
+      // pivot.rotation.set(...axis)
+
+      // pivot.rotation.set(f*.2,0,0)
+      // eww.... must a lot more
+
+      
+
+      
+
+
       //-------- CONNECT EVENT HANDLERS AND BEGIN ANIMATION LOOP
       viewport1.style.display = 'block'
       viewport2.style.display = 'block'
@@ -258,32 +274,73 @@
     let perm=null
     let degToTurn=0  // degrees remaining
     let activeAxis=null
-    let activeFace=null
-    const axisList = [[1,0,0],[1,0,0],[-1,0,0],[-1,0,0],[0,1,0],[0,1,0],[0,-1,0],[0,-1,0],[0,0,1],[0,0,1],[0,0,-1],[0,0,-1]]
-    const degsList = [-90,+90,-90,+90,-90,+90,-90,+90,-90,+90,-90,+90]
-    function turn(n) { // n=0,1,2,...11 is the type of operation
+    let activeLayer=null
+    const axisList = [[1,0,0],[1,0,0],[1,0,0],[0,1,0],[0,1,0],[0,1,0],[0,0,1],[0,0,1],[0,0,1],[-1,0,0],[-1,0,0],[-1,0,0],[0,-1,0],[0,-1,0],[0,-1,0],[0,0,-1],[0,0,-1],[0,0,-1]]
+    const layerList = [-1,0,1,-1,0,1,-1,0,1,-1,0,1,-1,0,1,-1,0,1]
+    const degsList = [+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90,+90]
+    function turn(n) { // n=0,1,2,...176 is the type of operation
       if (degToTurn != 0) return   // don't start if already busy
-      perm=jni[n]
       degToTurn = degsList[n]
       activeAxis = new THREE.Vector3(...axisList[n])
-      activeFace = new THREE.Group()
-      for (let i=0; i<nCubies; ++i) if(cubies[i].position.dot(activeAxis) >= 1.5) activeFace.attach(cubies[i])
-      scene1.add(activeFace)
+
+      //-------- MATH CODE: DETERMINE IMAGES UNDER ROTATION AND PERM
+      const rotationAxis = new THREE.Vector3(...axisList[n])
+      const layerIndex = layerList[n]   // this is -1,0, or +1      
+      // const nmax = nCubies
+      // const dmax = 3
+      // const rnd = new Float32Array(nmax*dmax)
+      const rnd0=[]
+      const rnd=[]
+      // const rnd0 = structuredClone(rnd)
+      for (let n=0; n<nCubies; ++n) {rnd0.push(cubies[n].position.clone())}
+      for (let n=0; n<nCubies; ++n) {rnd.push(cubies[n].position.clone())}
+      for (let n=0; n<nCubies; ++n) {
+        if( Math.round(clamp( rnd[n].dot(activeAxis), -1, 1 ))==layerIndex ) {  
+          rnd[n].applyAxisAngle(rotationAxis, Math.PI/2)
+        }
+      }
+      perm = new Int8Array(nCubies)
+      for (let n=0; n<nCubies; ++n) {
+        for (let j=0; j<nCubies; ++j) {
+          if(rnd0[n].distanceToSquared(rnd[j]) < 0.01) {perm[j] = n; break}          
+        }
+      }
+      //-------- GRAPHICS CODE
+      activeLayer = new THREE.Group()
+      for (let i=0; i<nCubies; ++i) 
+        if( Math.round(clamp( cubies[i].position.dot(activeAxis), -1, 1 ))==layerIndex ) 
+          activeLayer.attach(cubies[i])        
+      scene1.add(activeLayer)
+    }
+    function finalizeTurn() {
+      //------------ REATTACH CUBIES TO SCENE AND DISPOSE OF ROTATING GROUP
+      // MAKE SHALLOW COPY OF CHILDREN-LIST BEFORE DETACHING! CANNOT JUST DO for (const child of activeLayer.children)!          
+      for (const child of [...activeLayer.children]) scene1.attach(child)
+      scene1.remove(activeLayer)
+      activeLayer=null          
+      //------------ RESTORE TILES TO ORIGINAL POSITIONS, BUT RECOLOR THEM ACCORDING TO PERMUTATION
+      for (let i=0; i<54; ++i) colorsNew[perm[i]] = colors[i] // apply permutation
+      for (let i=0; i<54; ++i) {
+        colors[i] = colorsNew[i] // update colors
+        tiles[i].children[1].material.color.setHex(rubikColors[colors[i]]) // update colors
+        tiles[i].position.set(xi[i],yi[i],0) // restore positions
+      }
+      perm = null
     }
     function keyDown(e) {
       if (e.ctrlKey||e.altKey) return // don't trap browser shortcuts involving Ctrl or Alt
       let processed=true
       switch (e.key) {
-        case 'w': turn(0); break
-        case 's': turn(1); break
-        case 'a': turn(2); break
-        case 'q': turn(3); break
-        case 'e': turn(4); break
-        case 'r': turn(5); break
-        case 'f': turn(6); break
-        case 'd': turn(7); break
-        case 'h': turn(8); break
-        case 'g': turn(9); break
+        case '0': turn(0); break
+        case '1': turn(1); break
+        case '2': turn(2); break
+        case '3': turn(3); break
+        case '4': turn(4); break
+        case '5': turn(5); break
+        case '6': turn(6); break
+        case '7': turn(7); break
+        case '8': turn(8); break
+        case '9': turn(9); break
         case 't': turn(10); break
         case 'y': turn(11); break
         case'ArrowUp':case'ArrowDown':case'ArrowLeft':case'ArrowRight':case' ':e.preventDefault(); return // prevent window from scrolling
@@ -301,17 +358,35 @@
     //   anchor.x = (e.offsetX/viewport1.clientWidth)*2-1  //clientX is bad
     //   anchor.y = -(e.offsetY/viewport1.clientHeight)*2+1 //offsetX is exptal
     
+    const touchXY = new THREE.Vector2()
+    let touchStartXYZ = new THREE.Vector3()
+    let touchMoveXYZ = new THREE.Vector3()
+    let touchFace
+    let touchU,touchV
     function touchStart1(e) {
       if (e.touches.length==1) {
-        e.preventDefault(); e.stopPropagation();
-        anchor.x =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
-        anchor.y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1
-        raycaster.setFromCamera(anchor, camera1)
+        e.preventDefault(); e.stopPropagation()
+        touchXY.x =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
+        touchXY.y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1        
+        raycaster.setFromCamera(touchXY, camera1)
         const intersections = raycaster.intersectObjects(selectables1, true)
         if (intersections.length > 0) {
-          selected1=intersections[0].object
-          // selected1.material.emissive.set(0xFFFFFF)
-          selected1.getWorldPosition(selPos1)
+          touchStartXYZ.copy(intersections[0].point)
+          const [x,y,z] = [touchStartXYZ.x, touchStartXYZ.y, touchStartXYZ.z]
+          if      (x>=2.6) touchFace = 0
+          else if (y>=2.6) touchFace = 1
+          else if (z>=2.6) touchFace = 2
+          else if (x<=-2.6) touchFace = 3
+          else if (y<=-2.6) touchFace = 4
+          else if (z<=-2.6) touchFace = 5
+          else           console.log('error',touchStartXYZ)
+          // let u = [x,y,z] [(touchFace+1)%3]  // horiz pos on face 
+          // let v = [x,y,z] [(touchFace+2)%3]  // vert pos on face
+          // touchU = parseInt(Math.round(u/2))
+          // touchV = parseInt(Math.round(v/2))
+          // console.log('face,u,v=', touchFace, touchU, touchV)
+          // console.log('face,u,v=', touchFace, Math.round(u*100)/100, Math.round(v*100)/100)
+
         }
       }
       else if (e.touches.length==2) {
@@ -329,21 +404,65 @@
         }
       }
     }
+    function dot(u,v) {return u[0]*v[0] + u[1]*v[1] + u[2]*v[2]}
+    function cross(u,v) {return [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1] - u[1]*v[0]]}
+    function normalize(u) {const n=1/Math.sqrt(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]); return [n*u[0],n*u[1],n*u[2]]}
     function touchMove1(e) {
       if (e.touches.length==1) {
         e.preventDefault(); e.stopPropagation();
-        const X =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
-        const Y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1 
-        const xd = X - anchor.x
-        const yd = Y - anchor.y
-        const vert=(Math.abs(yd) > Math.abs(xd)), horz=!vert
-        if      (selPos1.y > .5 && horz)                   { if (xd>0) turn(5); else if (xd<0) turn(4)}   // back face
-        else if (selPos1.y > .5 && selPos1.x > .5 && vert ){ if (yd>0) turn(4); else if (yd<0) turn(5) } 
-        else if (selPos1.y <-.5 && selPos1.x > .5 && vert) { if (yd>0) turn(0); else if (yd<0) turn(1) } 
-        else if (selPos1.y <-.5 && selPos1.x <-.5 && vert) { if (yd>0) turn(3); else if (yd<0) turn(2) }
-        else if (selPos1.z > .5 && horz) { if (xd>0) turn(9); else if (xd<0) turn(8) }
-        else if (selPos1.z <-.5 && horz) { if (xd>0) turn(10);else if (xd<0) turn(11)}
-        else if (selPos1.y <-.5 && horz) { if (xd>0) turn(6); else if (xd<0) turn(7)}
+        touchXY.x =  (e.touches[0].clientX/viewport1.clientWidth)*2-1
+        touchXY.y = -(e.touches[0].clientY/viewport1.clientHeight)*2+1
+        raycaster.setFromCamera(touchXY, camera1)
+        const intersections = raycaster.intersectObjects(selectables1, true)
+        if (intersections.length > 0) {
+          touchMoveXYZ.copy(intersections[0].point)
+          // touchMoveXYZ.sub (touchStartXYZ)        // find 3D finger displacement
+          const [x,y,z] = [touchMoveXYZ.x-touchStartXYZ.x, touchMoveXYZ.y-touchStartXYZ.y, touchMoveXYZ.z-touchStartXYZ.z]
+
+          // find the main direction of the swipe, and how strong it is
+          const values = [Math.abs(x),Math.abs(y),Math.abs(z)]
+          const maxValue = Math.max(...values)
+          const maxIndex = values.indexOf(maxValue)  // major direction of swipe (0=x, 1=y, 2=z)
+          if (maxValue<.2) return  // ignore small swipes
+
+          const faceNormal = [0,0,0]; faceNormal[touchFace] = 1    // hmmm
+          const swipeDir = [0,0,0];   swipeDir[maxIndex] = [x,y,z][maxIndex]
+          const rotAxis = normalize(cross(faceNormal,swipeDir)).map(Math.round)
+          if (!rotAxis) return // if NaN, return
+          const layer = Math.round(clamp( dot([touchStartXYZ.x, touchStartXYZ.y, touchStartXYZ.z], rotAxis) ))
+
+          const codeAxis = (rotAxis[1]!=0) + 2*(rotAxis[2]!=0) + 3*(rotAxis[0]+rotAxis[1]+rotAxis[2]<0)
+          const codeLayer = 'ABC'[1+layer]
+          
+          const action = codeAxis + codeLayer
+          // console.log(touchFace, rotAxis, layer)
+          // console.log(action)
+          console.log(action)
+          switch(action) {
+            case '0A': turn(0); break
+            case '0B': turn(1); break
+            case '0C': turn(2); break
+            case '1A': turn(3); break
+            case '1B': turn(4); break
+            case '1C': turn(5); break
+            case '2A': turn(6); break
+            case '2B': turn(7); break
+            case '2C': turn(8); break
+            case '3A': turn(9); break
+            case '3B': turn(10); break
+            case '3C': turn(11); break
+            case '4A': turn(12); break
+            case '4B': turn(13); break
+            case '4C': turn(14); break
+            case '5A': turn(15); break
+            case '5B': turn(16); break
+            case '5C': turn(17); break
+            default:
+              //  console.log([touchFace,layer,sense])
+          }
+          }
+
+          // console.log('face,layer,sense=', touchFace, layer, sense?'+':'-')
       }
       else if (e.touches.length==2) {
         e.preventDefault(); e.stopPropagation();
