@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <style>
+    body {margin:0;padding:0; width:100vh; height:200vh; font-family:monospace;font-size:1rem;overflow:hidden;}
+    canvas {display:block;position:fixed;left:0;top:0;margin:0;padding:0;background:black;}
+    label {display:inline-block;width:6rem;height:2rem;}
+    input {display:inline-block;width:20vh;height:2rem;vertical-align: middle;}
+    #controls {position:fixed;left:0;top:0;color:white;width:100vh;height:20vh;z-index:1;padding:16px;}
+  </style>
+</head>
+<body>
+  <div id="controls">
+  <label id="label" for="slider"> Parameter </label>
+  <input id="slider" type="range" min="1" max="100" step="1" value="1">
+  </div>
+  <canvas id="canvas"> </canvas>
+
+  <script type="module">
+    /*=======================================
+    MATH UTILITY FUNCTIONS
+    =======================================*/
+    function rangauss() {
+      return Math.sqrt(-2.0*Math.log(1-Math.random())) * Math.cos(2.0*Math.PI*Math.random())
+    } 
+    /*=======================================
+    GRAPHICS UTILITY FUNCTIONS: GRAPHICS PRIMITIVES
+    =======================================*/
+    function drawCircle(ctx, x, y, r, s=false, f=false) {
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      if (s) ctx.stroke()
+      if (f) ctx.fill()
+    }
+    /*=======================================
+    GRAPHICS UTILITY FUNCTIONS: PLOTTING FUNCTIONS AND ASSOCIATED GLOBAL VARIABLES
+    =======================================*/
+    function rescale(x, x1, x2, y1, y2) {return y1+(y2-y1)/(x2-x1)*(x-x1); }
+    
+    const ctx=canvas.getContext("2d")
+    var trf
+    var trfa, trfd, trfe, trff
+
+    // function fillRect(ctx, r1, r2) {
+    //   ctx.fillRect(r1.x, r1.y, r2.x, r2.y)
+    // }
+    function fillRect(ctx, x1,y1, x2,y2) {
+      ctx.fillRect(x1,y1, x2,y2)
+    }
+    
+    function plotHeatmap(T, X, Y) {
+      const scalFac = .5
+      for (let x=0; x<X; ++x) {
+        for (let y=0; y<Y; ++y) {
+          const z = T[x*Y+y] * scalFac
+          const v = 255 * (1 - 1 / (1+Math.abs(z)))
+          ctx.fillStyle = z>0 ?  `rgb(${v}, 0, 0)` : `rgb(0, 0, ${v})`
+          // fillRect(ctx, trf.transformPoint({x:x,y:y}), trf.transformPoint({x:1,y:1,w:0}))          
+          fillRect(ctx, trfa*x+trfe,trfd*y+trff, trfa,trfd)
+        }  
+      }
+      
+    }
+    function drawLine(ctx, x1,y1, x2,y2) {
+      ctx.beginPath()
+      // const R1 = trf.transformPoint({x:x1,y:y1}) //new DOMPoint(x1,y1)) 
+      // const R2 = trf.transformPoint({x:x2,y:y2})
+      // ctx.moveTo(R1.x, R1.y); ctx.lineTo(R2.x, R2.y);
+      const X1 = trfa*x1 + trfe
+      const Y1 = trfd*y1 + trff
+      const X2 = trfa*x2 + trfe
+      const Y2 = trfd*y2 + trff
+      ctx.moveTo(X1,Y1); ctx.lineTo(X2,Y2)
+      ctx.stroke()
+    }
+    //=====
+    function plotContour(T, X, Y, T0=0) {
+      function doTriangle(x1,y1, x2,y2, x3,y3) {
+        const T1=T[x1*Y+y1]-T0
+        const T2=T[x2*Y+y2]-T0
+        const T3=T[x3*Y+y3]-T0
+        const x4=(x3*T2-x2*T3)/(T2-T3), x5=(x1*T3-x3*T1)/(T3-T1), x6=(x2*T1-x1*T2)/(T1-T2)
+        const y4=(y3*T2-y2*T3)/(T2-T3), y5=(y1*T3-y3*T1)/(T3-T1), y6=(y2*T1-y1*T2)/(T1-T2)
+        if      (T2*T3<0&&T3*T1<0) drawLine(ctx, x4,y4, x5,y5)
+        else if (T3*T1<0&&T1*T2<0) drawLine(ctx, x5,y5, x6,y6)
+        else if (T1*T2<0&&T2*T3<0) drawLine(ctx, x6,y6, x4,y4)
+      }
+      for (let x=0; x<X-1; ++x) {
+        for (let y=0; y<Y-1; ++y) {
+          doTriangle(x+1,y, x,y+1, x,y)
+          doTriangle(x+1,y, x,y+1, x+1,y+1)
+        }
+      }
+    
+    }
+    
+
+    // function findBasins(U, X, Y) {
+    //   const p = new Int32Array(X*Y)
+    //   for (let x=0; x<X; ++x) {
+    //     for (let y=0; y<Y; ++y) {
+    
+    //     }  
+    //   }
+
+    // }
+
+    var par
+    function findU(x,y) {
+      return 1 - Math.sin(2*x - 0.1*par) - Math.sin(2*y)
+    }
+    function findF(x,y) {
+      return [+2*Math.cos(2*x), +2*Math.cos(2*y)]
+    }
+    function redraw() {
+      let xmin,xmax,ymin,ymax,Xmin,Xmax,Ymin,Ymax;
+      par = Number(slider.value)
+      
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      Xmin=0; Xmax=canvas.width; Ymin=canvas.height; Ymax=0
+      ymin=-2; ymax=+2
+      xmin=ymin*canvas.width/canvas.height
+      xmax=ymax*canvas.width/canvas.height
+      
+      const X=100,Y=100,I=X*Y
+      const Uxy = new Float32Array(I)
+      for (let u=0; u<X; ++u) {
+        for (let v=0; v<Y; ++v) {
+          const x=xmin+(xmax-xmin)*u/X
+          const y=ymin+(ymax-ymin)*v/Y          
+          Uxy[u*X+v] = findU(x,y)
+        }
+      }
+
+      // findBasins(Uxy, X, Y)
+      
+      // trf = new DOMMatrix([Xmax/X, 0, 0, -Ymin/Y, 0, Ymin])   // set manual transformation
+      trfa=Xmax/X; trfd=-Ymin/Y; trfe=0; trff=Ymin   // set manual transformation
+      plotHeatmap(Uxy, X, Y)
+      ctx.strokeStyle='#FFF'
+      ctx.lineWidth=1
+      const Ulevels = Array.from({length:30}, (_,n) => -.5 + .1*n)   //[-.1, 0, .1, .2, .3]
+      for (const U of Ulevels) plotContour(Uxy, X, Y, U)
+    }  
+    function resize() {
+      canvas.width=visualViewport.width||window.innerWidth||document.documentElement.clientWidth||document.body.clientWidth
+      canvas.height=visualViewport.height||window.innerHeight||document.documentElement.clientHeight||document.body.clientHeight
+      redraw()
+    }
+    //================ MAIN CODE
+    document.body.addEventListener('dblclick', function (e) { e.preventDefault() })
+    window.visualViewport.addEventListener('resize', resize)
+    slider.addEventListener('input', redraw)
+    resize()
+
+  </script>
+</body>
+</html>

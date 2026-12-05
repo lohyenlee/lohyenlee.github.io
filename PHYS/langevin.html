@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <style>
+    body {margin:0;padding:0; width:100vh; height:200vh; font-family:monospace;font-size:2rem;}
+    canvas {position:fixed;left:0;top:0;margin:0;padding:0;background:black;}
+    label {display:inline-block;width:18rem;height:2rem;}
+    input {display:inline-block;width:20vh;height:2rem;vertical-align: middle;}
+    #controls {position:fixed;left:0;top:0;color:white;width:100vh;height:20vh;z-index:1;padding:16px;}
+  </style>
+</head>
+<body>
+  <div id="controls">
+  <label id="labelframeskip" for="sliderframeskip">Frameskip</label>
+  <input id="sliderframeskip" type="range" min="1" max="100" step="1" value="1">
+  <br>
+  <label id="labeltrelax" for="slidertrelax">Relaxtime trelax</label>
+  <input id="slidertrelax" type="range" min="0" max="4" step="0.01" value="4.">
+  <br>
+  <label id="labelT" for="sliderT">Thermostat T</label>
+  <input id="sliderT" type="range" min="0.000" max="1.000" step="0.001" value="0.100">
+  <br>
+  <label id="labelTMeter">T</label>
+  <input id="sliderTMeter" type="range" min="0.000" max="1.000" step="0.001" value="0.100">
+  </div>
+  <canvas id="canvas"> </canvas>
+
+  <script type="module">
+    /*=======================================
+    MATH UTILITY FUNCTIONS
+    =======================================*/
+    const clamp=(x,a,b)=>Math.min(Math.max(x,a),b)
+    const norm=(dx,dy)=>Math.sqrt(dx*dx + dy*dy)
+    function rangauss() {
+      return Math.sqrt(-2.0*Math.log(1-Math.random())) * Math.cos(2.0*Math.PI*Math.random())
+    } 
+    /*=======================================
+    GRAPHICS UTILITY FUNCTIONS: GRAPHICS PRIMITIVES
+    =======================================*/
+    function drawLine(ctx, r1, r2) {
+      ctx.beginPath()
+      ctx.moveTo(...r1); ctx.lineTo(...r2);
+      ctx.stroke()
+    }
+    function drawCircle(ctx, x, y, r, s=false, f=false) {
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      if (s) ctx.stroke()
+      if (f) ctx.fill()
+    }
+    /*=======================================
+    GRAPHICS UTILITY FUNCTIONS: PLOTTING FUNCTIONS AND ASSOCIATED GLOBAL VARIABLES
+    If we were serious about this, we would store these global variables in an object
+    to encapsulate it so that they don't interact with user-defined code.
+    Or we would define a class.
+    =======================================*/
+    var xmin,xmax,ymin,ymax,Xmin,Xmax,Ymin,Ymax;
+    var Xorg,Yorg,xscal,yscal;
+    function rescale(x, x1, x2, y1, y2) {return y1+(y2-y1)/(x2-x1)*(x-x1); }
+    function setAxes() { //xmin, xmax, ymin, ymax, Xmin, Xmax, Ymin, Ymax) {
+      xscal=(Xmax-Xmin)/(xmax-xmin); Xorg=Xmin-xscal*xmin;
+      yscal=(Ymax-Ymin)/(ymax-ymin); Yorg=Ymin-yscal*ymin;
+    }
+    function XFromx(x) { return Xorg+xscal*x; }
+    function YFromy(y) { return Yorg+yscal*y; }
+    
+    //================ GLOBAL SIMULATION VARIABLES
+    const ctx=canvas.getContext("2d")
+    const nmax=10000,dmax=2,m=1,tstep=0.01
+    const rnd=new Float32Array(nmax*dmax) // init to zeros
+    const vnd=new Float32Array(nmax*dmax) // init to zeros
+    let trelax,kBT,gamma,frameSkip
+    
+    function evolve(timeCurrent) {
+      let zetaDamp = Math.exp(-tstep/trelax)
+      let zetaKick = trelax*(1 - zetaDamp)
+      let zetaDiffuse = gamma * Math.sqrt(trelax/2*(1-zetaDamp**2))
+      for (let frame=0; frame<frameSkip; ++frame) {
+        for (let n=0; n<nmax; ++n) {
+          const x=rnd[n*dmax],   vx=vnd[n*dmax]
+          const y=rnd[n*dmax+1], vy=vnd[n*dmax+1]
+          const [fx,fy] = findF(x,y)
+          // vnd[n*dmax  ] = vx - vx/trelax*tstep + fx*tstep + gamma*tstep**.5*rangauss()
+          // vnd[n*dmax+1] = vy - vy/trelax*tstep+ fy*tstep + gamma*tstep**.5*rangauss()
+          vnd[n*dmax  ] = zetaDamp*vx + zetaKick*fx + zetaDiffuse*rangauss()
+          vnd[n*dmax+1] = zetaDamp*vy + zetaKick*fy + zetaDiffuse*rangauss()
+        }
+        for (let nd=0; nd<nmax*dmax; ++nd) rnd[nd] += vnd[nd]*tstep
+      }
+    }
+
+    function plotHeatmap(zxy, X, Y) {
+      for (let x=0; x<X; ++x) {
+        for (let y=0; y<Y; ++y) {
+          const z = zxy[x*Y+y] / 2.
+          const v = 255 * (1 - 1 / (1+Math.abs(z)))
+          ctx.fillStyle = z>0 ?  `rgb(${v}, 0, 0)` : `rgb(0, 0, ${v})`
+          ctx.fillRect(x, y, 1, 1)
+        }  
+      }
+    }
+
+        
+    function findBasins(Uxy, X, Y) {
+      const p = new Int32Array(X*Y)
+      for (let x=0; x<X; ++x) {
+        for (let y=0; y<Y; ++y) {
+          const z = zxy[x*Y+y] / 2.
+          const v = 255 * (1 - 1 / (1+Math.abs(z)))
+          ctx.fillStyle = z>0 ?  `rgb(${v}, 0, 0)` : `rgb(0, 0, ${v})`
+          ctx.fillRect(x, y, 1, 1)
+        }  
+      }
+
+    }
+
+    function findU(x,y) {
+      return 1 - Math.sin(2*x) - Math.sin(2*y)
+    }
+    function findF(x,y) {
+      return [+2*Math.cos(2*x), +2*Math.cos(2*y)]
+    }
+    
+    // const fFunc = (x,y)=>[-y-4*x*(x*x+a*y-1), -x-2*y-2*a*(x*x+a*y-1)]
+
+    
+
+    function animate(timeCurrent) {
+      evolve()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      Xmin=0; Xmax=canvas.width; Ymin=canvas.height; Ymax=0
+      ymin=-2; ymax=+2
+      xmin=ymin*canvas.width/canvas.height
+      xmax=ymax*canvas.width/canvas.height
+      setAxes()
+
+      const X=100,Y=100,I=X*Y
+      const Uxy = new Float32Array(I)
+      for (let u=0; u<X; ++u) {
+        for (let v=0; v<Y; ++v) {
+          const x=xmin+(xmax-xmin)*u/X
+          const y=ymin+(ymax-ymin)*v/Y          
+          Uxy[u*X+v] = findU(x,y)
+        }
+      }
+      ctx.setTransform(Xmax/X, 0, 0, -Ymin/Y, 0, Ymin)
+      plotHeatmap(Uxy, X, Y)
+      ctx.resetTransform()
+
+      ctx.fillStyle="#FFFF00FF" //; ctx.lineWidth=1;
+      for (let n=0; n<nmax; ++n) {drawCircle(ctx, XFromx(rnd[n*dmax]), YFromy(rnd[n*dmax+1]), 1, false, true)}
+
+      let s=0; for (let i=0; i<nmax*dmax; ++i) s+=vnd[i]**2
+      const Tmeter = m*s/(nmax*2)
+      labelTMeter.innerHTML = `Tmeter = ${Tmeter.toFixed(3)}`
+      sliderTMeter.value = Tmeter
+      
+      requestAnimationFrame(animate)
+    }
+    
+    function setPars(e) {
+      frameSkip = Number(sliderframeskip.value)
+      trelax = 10**Number(slidertrelax.value)   // logarithmic!
+      kBT = Number(sliderT.value)
+      labelframeskip.innerHTML = `Frameskip = ${frameSkip}`
+      labeltrelax.innerHTML = `trelax = ${trelax.toFixed(1)}`
+      labelT.innerHTML = `Tstat = ${kBT.toFixed(3)}`
+      gamma=(2*kBT/m/trelax)**.5      
+    }
+    function resize() {
+      canvas.width=visualViewport.width||window.innerWidth||document.documentElement.clientWidth||document.body.clientWidth
+      canvas.height=visualViewport.height||window.innerHeight||document.documentElement.clientHeight||document.body.clientHeight
+    }
+    //================ MAIN CODE
+    document.body.addEventListener('dblclick', function (e) { e.preventDefault() })
+    window.visualViewport.addEventListener('resize', resize)
+    sliderT.addEventListener('input', setPars)
+    slidertrelax.addEventListener('input', setPars)
+    sliderframeskip.addEventListener('input', setPars)
+    // DON'T listen for events on the thermometer
+    setPars(); resize()
+    requestAnimationFrame(animate)
+
+  </script>
+</body>
+</html>
